@@ -184,7 +184,8 @@ fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
     if physical == 0 || physical >= (10 << 30) {
         return 0;
     }
-    (process_budget.min(physical) / 3) & !0xFFFF
+    let effective = if process_budget == 0 { physical } else { process_budget.min(physical) };
+    (effective / 3) & !0xFFFF
 }
 
 /// Where the title's pool budget came from: [`BUDGET_TITLES`] until
@@ -1277,10 +1278,12 @@ mod tests {
         // gate (pressure, or a low --card-budget) is not a small card.
         assert_eq!(auto_stream_budget(0, 8 << 30, 16 << 30), 0);
         assert_eq!(auto_stream_budget(0, 4 << 30, 16 << 30), 0);
-        // At and above the physical gate, and with either figure unknown,
-        // nothing is asked for.
+        // At and above the physical gate, and with physical unknown, nothing is
+        // asked for; when process budget is unavailable (0) on a <10 GiB card,
+        // fall back to a third of physical memory.
         assert_eq!(auto_stream_budget(0, 10 << 30, 10 << 30), 0);
         assert_eq!(auto_stream_budget(0, 16 << 30, 16 << 30), 0);
+        assert_eq!(auto_stream_budget(0, 0, 8 << 30), ((8 << 30) / 3) & !0xFFFF);
         assert_eq!(auto_stream_budget(0, 0, 0), 0);
         assert_eq!(auto_stream_budget(0, 8 << 30, 0), 0);
     }
