@@ -167,16 +167,17 @@ pub fn install(title: Title, in_flight: fn(usize, usize) -> bool, budget: Option
 
 /// The pool budget to lower the title's to: the launch's own where it asked
 /// for one, else — on a card whose dedicated memory is under 10 GiB — a
-/// third of the smaller of that and the process's current card budget,
-/// else none (the title's stands). The classification is by the adapter's
-/// physical memory, not the process budget (which moves with other
-/// processes and `--card-budget`): a large card under pressure is not a
-/// small card. The title's budgets are sized for a console's memory and
-/// it asks the system nothing, so on an 8 GB card the unasked-for budget
-/// streams past what the card can hold beside the title's other memory
-/// and the layer's own heaps; a third leaves that memory its room while
-/// staying near the 2500 MB the setup guide recommends there.
-/// [`lower_budget`] still only ever lowers.
+/// third of the smaller of that and the process's current card budget (or
+/// a third of dedicated memory alone when `process_budget == 0`, as when
+/// DXGI video memory figures are unavailable), else none (the title's
+/// stands). The classification is by the adapter's physical memory, not the
+/// process budget (which moves with other processes and `--card-budget`):
+/// a large card under pressure is not a small card. The title's budgets are
+/// sized for a console's memory and it asks the system nothing, so on an
+/// 8 GB card the unasked-for budget streams past what the card can hold
+/// beside the title's other memory and the layer's own heaps; a third
+/// leaves that memory its room while staying near the 2500 MB the setup
+/// guide recommends there. [`lower_budget`] still only ever lowers.
 fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
     if asked != 0 {
         return asked;
