@@ -168,10 +168,11 @@ pub fn install(title: Title, in_flight: fn(usize, usize) -> bool, budget: Option
 /// The pool budget to lower the title's to: the launch's own where it asked
 /// for one, else — on a card whose dedicated memory is under 10 GiB — a
 /// third of the smaller of that and the process's current card budget (or
-/// a third of dedicated memory alone when `process_budget == 0`, as when
-/// DXGI video memory figures are unavailable), else none (the title's
-/// stands). The classification is by the adapter's physical memory, not the
-/// process budget (which moves with other processes and `--card-budget`):
+/// a third of dedicated memory alone when `process_budget == 0`, which can
+/// mean either unavailable DXGI video memory figures or an exhausted live
+/// process budget; in both cases lowering to a third of dedicated memory is
+/// the safe direction), else none (the title's stands). The classification is
+/// by the adapter's physical memory, not the process budget (which moves with
 /// a large card under pressure is not a small card. The title's budgets are
 /// sized for a console's memory and it asks the system nothing, so on an
 /// 8 GB card the unasked-for budget streams past what the card can hold
