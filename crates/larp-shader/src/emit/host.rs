@@ -80,7 +80,7 @@ pub(crate) fn create_device(warp: bool) -> Result<ID3D12Device, String> {
             CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).map_err(err)?;
         let mut device: Option<ID3D12Device> = None;
         if warp {
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().map_err(err)?;
+            let adapter = Host::warp_adapter(&factory)?;
             D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
         } else {
             // On hybrid laptops, Adapter 0 is often the integrated GPU; try
@@ -158,6 +158,21 @@ pub(crate) fn create_device(warp: bool) -> Result<ID3D12Device, String> {
 }
 
 impl Host {
+    /// DXVK can return its first hardware adapter from EnumWarpAdapter.
+    /// Reject that substitution when the caller explicitly asks for WARP.
+    pub(crate) fn warp_adapter(factory: &IDXGIFactory4) -> Result<IDXGIAdapter1, String> {
+        // SAFETY: both COM calls return owned values and take no input pointers.
+        let adapter: IDXGIAdapter1 = unsafe { factory.EnumWarpAdapter() }.map_err(err)?;
+        let desc = unsafe { adapter.GetDesc1() }.map_err(err)?;
+        if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0 {
+            return Err(format!(
+                "WARP unavailable: DXGI returned {:04x}:{:04x} with adapter flags {:#x}",
+                desc.VendorId, desc.DeviceId, desc.Flags
+            ));
+        }
+        Ok(adapter)
+    }
+
     /// A high-performance hardware adapter (falling back to the default
     /// adapter), or WARP with `LARP_WARP=1`.
     pub fn new() -> Result<Self, String> {
@@ -649,5 +664,24 @@ fn stub(pixel: bool, outputs: Vec<SigElement>) -> HostShader {
         lds_meetings: [0; 2],
         constant_reads: Vec::new(),
         slot_views: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn explicit_warp_selection_requires_a_software_adapter() {
+    let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: DXGI returns owned interfaces and a copied description.
+    unsafe {
+        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).unwrap();
+        let enumerated = factory.EnumWarpAdapter::<IDXGIAdapter1>().and_then(|adapter| adapter.GetDesc1());
+        let selected = Host::warp_adapter(&factory);
+        match enumerated {
+            Ok(desc) if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 => {
+                let actual = selected.expect("software adapter is available").GetDesc1().unwrap();
+                assert_eq!(actual.AdapterLuid, desc.AdapterLuid);
+            }
+            _ => assert!(selected.is_err(), "explicit WARP accepted a substitute adapter"),
+        }
     }
 }
